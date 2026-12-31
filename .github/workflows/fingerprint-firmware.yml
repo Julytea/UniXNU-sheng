@@ -1,0 +1,27 @@
+name: fingerprint-firmware
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and extract official sheng firmware
+        run: |
+          python3 scripts/download-sheng-firmware.py --connections 32
+          python3 scripts/extract-sheng-firmware.py --delete-archive
+      - name: Upload fingerprint firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-fingerprint-firmware
+          if-no-files-found: error
+          retention-days: 2
+          path: |
+            .cache/firmware/qcom/sm8550/sheng/keymint.mbn
+            .cache/firmware/qcom/sm8550/sheng/fpcsheng.mbn
