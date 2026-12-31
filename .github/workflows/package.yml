@@ -324,6 +324,9 @@ jobs:
               raise SystemExit('No saved seed. Supply the ORIGINAL seed for an existing installation, or select init_data for a FIRST installation')
           PY
 
+      - name: Apply sheng no-passcode keybag / Touch ID auth fix
+        run: python3 device/scripts/apply-sheng-keybag-touchid-fix.py
+
       - name: package
         working-directory: device
         env:
