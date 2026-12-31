@@ -41,6 +41,24 @@ missing = [tok for tok in REQUIRED_BATTERY_TOKENS if tok not in battery_src]
 if missing:
     raise SystemExit(f'FAIL battery contract: missing {missing} in ShengBattery.cpp')
 
+sleep_handler = battery_src[battery_src.index('static IOReturn sleepWake'):
+                            battery_src.index('void ensureSleepInterest')]
+if 'kIOMessageSystemHasPoweredOn || message == kIOMessageSystemWillNotSleep' not in sleep_handler:
+    raise SystemExit('FAIL sleeping charge contract: kIOMessageSystemWillNotSleep must cancel pending sleep state')
+
+sleep_branch = battery_src[battery_src.index('if (__atomic_exchange_n(&self->sleepPending'):
+                           battery_src.index('if (__atomic_exchange_n(&self->wakePending',
+                                             battery_src.index('if (__atomic_exchange_n(&self->sleepPending'))]
+timer_stop = sleep_branch.index('self->updateChargeThermalTimer(false);')
+forced_step = sleep_branch.index('self->stepChargeThermal(true, true);')
+pumped = sleep_branch.index('self->pump();', forced_step)
+if not (timer_stop < forced_step < pumped):
+    raise SystemExit('FAIL sleeping charge contract: WillSleep must force CHG_ONLY after stopping timer and pump commands')
+if 'void stepChargeThermal(bool externalConnected, bool forcePanelOff = false)' not in battery_src:
+    raise SystemExit('FAIL sleeping charge contract: charge-thermal step must accept a forced panel-off request')
+if 'const bool panelOff = forcePanelOff ||' not in battery_src:
+    raise SystemExit('FAIL sleeping charge contract: forced panel-off must select CHG_ONLY')
+
 battmgr_src = (PACKAGE / 'ShengBattmgr.c').read_text()
 if 'put32(out + 16, SHENG_BATTMGR_INPUT_SUSPEND)' in battmgr_src or 'prop == SHENG_BATTMGR_INPUT_SUSPEND' in battmgr_src:
     raise SystemExit('FAIL battmgr contract: 0x2a (SHENG_BATTMGR_INPUT_SUSPEND) must be read-only, never written')
@@ -52,5 +70,5 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g', '-fsanitize=address,undefined',
                     str(PACKAGE / 'tests/battmgr_host.c'), str(PACKAGE / 'ShengBattmgr.c'), '-o', str(exe)], check=True)
     out = subprocess.run([str(exe)], check=True, capture_output=True, text=True).stdout.strip()
-print(f'{out} (+ {len(REQUIRED_BATTERY_TOKENS)} ShengBattery.cpp contract checks)')
+print(f'{out} (+ {len(REQUIRED_BATTERY_TOKENS)} ShengBattery.cpp token checks and 4 sleep charge checks)')
 sys.exit(0 if out.startswith('PASS') else 1)
